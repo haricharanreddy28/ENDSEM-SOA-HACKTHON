@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<launchConfiguration type="org.eclipse.debug.core.groups.GroupLaunchConfigurationType">
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.0.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.actionParam" value="Started .*Application in"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.0.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.name" value="1 - Eureka Server"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.1.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.actionParam" value="Started .*Application in"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.1.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.name" value="2 - Config Server"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.2.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.actionParam" value="Started .*Application in"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.2.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.name" value="3 - Auth Service"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.3.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.actionParam" value="Started .*Application in"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.3.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.name" value="4 - Election Service"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.4.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.actionParam" value="Started .*Application in"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.4.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.name" value="5 - Voting Service"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.5.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.actionParam" value="Started .*Application in"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.5.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.name" value="6 - Result Service"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.6.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.actionParam" value="Started .*Application in"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.6.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.name" value="7 - API Gateway"/>
+    <listAttribute key="org.eclipse.debug.ui.favoriteGroups"><listEntry value="org.eclipse.debug.ui.launchGroup.run"/></listAttribute>
+</launchConfiguration>
