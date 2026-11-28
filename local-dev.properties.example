@@ -1,0 +1,11 @@
+# Copy to local-dev.properties (git-ignored) and fill in. Every service reads it at startup,
+# so IDE run configurations and scripts need no environment variables.
+# Real environment variables with the same names take precedence.
+
+# Random value of at least 32 bytes, e.g. output of: openssl rand -hex 32
+JWT_SECRET=
+DB_USERNAME=postgres
+DB_PASSWORD=
+# Used once to create the first administrator (password: 20+ characters)
+AUTH_BOOTSTRAP_ADMIN_ID=admin
+AUTH_BOOTSTRAP_ADMIN_PASSWORD=

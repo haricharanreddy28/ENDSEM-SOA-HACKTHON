@@ -1,0 +1,17 @@
+# Build output
+target/
+bin/
+logs/
+
+# Local secrets (see local-dev.properties.example)
+local-dev.properties
+*.env
+
+# IDE
+.settings/
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
