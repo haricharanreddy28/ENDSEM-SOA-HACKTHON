@@ -7,7 +7,7 @@ vote per election, and results are tallied from the recorded votes.
 ## Architecture
 
 ```
-                    Browser / Postman
+          Web frontend :3000 / Postman
                            │  (CORS, JWT)
                            ▼
                  ┌───────────────────┐        ┌────────────────────┐
@@ -136,7 +136,21 @@ Prerequisites: Java 17+, Maven 3.8+, PostgreSQL 14 on `localhost:5432`, Redis on
    scripts/start-all.sh
    ```
    Or in Spring Tools / Eclipse: import the project, then **Run → "0 - Start All CivicVote Services"**.
-4. Stop: `scripts/stop-all.sh`
+4. Open the web frontend at **http://localhost:3000** (started by `start-all.sh`).
+5. Stop: `scripts/stop-all.sh`
+
+## Web frontend
+
+`frontend/` is a plain HTML/CSS/JavaScript single-page app (no build step) that talks only to the
+API Gateway, so every request goes through CORS, the gateway's JWT check and Spring Security.
+
+* **Admin:** create elections with candidates, add/remove candidates, open, close and delete elections,
+  register, disable and delete voters, tally and view results.
+* **Voter:** see their eligible elections, cast one vote per open election, see their votes with the
+  SHA-256 integrity hash, and view published results.
+* **API activity panel:** shows each call's method, path and HTTP status, useful during a demo.
+
+To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000.
 
 ## Testing and demonstration
 

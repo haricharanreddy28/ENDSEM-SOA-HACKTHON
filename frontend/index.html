@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CivicVote</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="brand">🗳️ CivicVote <span class="muted">Digital Election System</span></div>
+  <div id="session" class="session hidden">
+    <span id="who"></span>
+    <span id="role" class="badge"></span>
+    <button id="logout" class="secondary">Log out</button>
+  </div>
+</header>
+
+<main>
+  <!-- Login -->
+  <section id="login-view" class="card narrow">
+    <h2>Sign in</h2>
+    <form id="login-form">
+      <label>User ID <input name="voterId" required autocomplete="username"></label>
+      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+      <button type="submit">Sign in</button>
+    </form>
+    <p class="muted small">Administrators manage elections, candidates, voters and results. Voters cast one vote per election.</p>
+  </section>
+
+  <!-- Admin -->
+  <section id="admin-view" class="hidden">
+    <nav class="tabs">
+      <button data-tab="elections" class="active">Elections</button>
+      <button data-tab="voters">Voters</button>
+      <button data-tab="results">Results</button>
+    </nav>
+
+    <div id="tab-elections" class="tab">
+      <div class="card">
+        <h3>Elections</h3>
+        <table>
+          <thead><tr><th>ID</th><th>Name</th><th>Date</th><th>Status</th><th>Candidates</th><th>Actions</th></tr></thead>
+          <tbody id="elections-body"></tbody>
+        </table>
+      </div>
+      <div class="grid">
+        <form id="election-form" class="card">
+          <h3>New election</h3>
+          <label>Name <input name="electionName" required></label>
+          <label>Date <input name="electionDate" type="date" required></label>
+          <label>Candidates <span class="muted small">one per line: CODE, Name, Party</span>
+            <textarea name="candidates" rows="4" placeholder="CAND-A, Asha Rao, Green&#10;CAND-B, Ben Thomas, Blue"></textarea>
+          </label>
+          <button type="submit">Create election</button>
+        </form>
+        <form id="candidate-form" class="card">
+          <h3>Add candidate</h3>
+          <label>Election (PENDING only) <select name="electionId" id="candidate-election" required></select></label>
+          <label>Code <input name="candidateCode" placeholder="CAND-C" required></label>
+          <label>Name <input name="name" required></label>
+          <label>Party <input name="party"></label>
+          <button type="submit">Add candidate</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="tab-voters" class="tab hidden">
+      <div class="grid">
+        <div class="card">
+          <h3>Voters</h3>
+          <table>
+            <thead><tr><th>Voter ID</th><th>Elections</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="voters-body"></tbody>
+          </table>
+        </div>
+        <form id="voter-form" class="card">
+          <h3>Register voter</h3>
+          <label>Voter ID <input name="voterId" required></label>
+          <label>Password <span class="muted small">at least 12 characters</span>
+            <input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+          <label>Eligible election IDs <input name="eligibleElectionIds" placeholder="1, 2" required></label>
+          <button type="submit">Register voter</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="tab-results" class="tab hidden">
+      <div class="card">
+        <h3>Results</h3>
+        <label class="inline">Election <select id="results-election"></select></label>
+        <div id="results-admin"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Voter -->
+  <section id="voter-view" class="hidden">
+    <div class="card">
+      <h3>My elections</h3>
+      <div id="ballots"></div>
+    </div>
+    <div class="card">
+      <h3>My votes</h3>
+      <table>
+        <thead><tr><th>Election</th><th>Candidate</th><th>Recorded</th><th>Integrity hash (SHA-256)</th></tr></thead>
+        <tbody id="my-votes"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- API activity -->
+  <section class="card log">
+    <div class="log-head">
+      <h3>API activity <span class="muted small">every call goes through the API Gateway at <code id="api-base"></code></span></h3>
+      <button id="clear-log" class="secondary small-btn">Clear</button>
+    </div>
+    <ol id="log"></ol>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -13,7 +13,7 @@ source scripts/local-env.sh
 : "${JWT_SECRET:?Set JWT_SECRET to a random value of at least 32 bytes}"
 export DB_PASSWORD="${DB_PASSWORD-}"
 
-for port in 8761 8888 8080 8081 8082 8083 8000; do
+for port in 8761 8888 8080 8081 8082 8083 8000 3000; do
   if lsof -iTCP:"$port" -sTCP:LISTEN > /dev/null 2>&1; then
     echo "Port $port is already in use; stop the old services first (scripts/stop-all.sh)." >&2
     exit 1
@@ -63,4 +63,9 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 curl -s -H 'Accept: application/json' http://localhost:8761/eureka/apps | grep -o '"name":"[A-Z-]*"' | sort -u || true
-echo "All services are running. Gateway: http://localhost:8000"
+echo "Starting web frontend on port 3000..."
+nohup python3 -m http.server 3000 --bind 127.0.0.1 --directory frontend > logs/frontend.log 2>&1 &
+echo $! > logs/frontend.pid
+wait_for frontend http://localhost:3000/index.html
+
+echo "All services are running. Gateway: http://localhost:8000  Frontend: http://localhost:3000"
