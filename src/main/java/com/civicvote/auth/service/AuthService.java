@@ -2,6 +2,7 @@ package com.civicvote.auth.service;
 
 import com.civicvote.auth.entity.Account;
 import com.civicvote.auth.model.AccountResponse;
+import com.civicvote.auth.model.AdminRequest;
 import com.civicvote.auth.model.AuthResponse;
 import com.civicvote.auth.model.VoterRequest;
 import com.civicvote.auth.model.VoterUpdateRequest;
@@ -83,6 +84,16 @@ public class AuthService {
             throw ApiException.conflict("account already exists");
         }
         Account account = new Account(voterId, passwordEncoder.encode(request.getPassword()), Account.ROLE_VOTER, elections);
+        return AccountResponse.from(accountRepository.save(account));
+    }
+
+    @Transactional
+    public AccountResponse createAdmin(AdminRequest request) {
+        String adminId = request.getAdminId().trim();
+        if (accountRepository.existsById(adminId)) {
+            throw ApiException.conflict("account already exists");
+        }
+        Account account = new Account(adminId, passwordEncoder.encode(request.getPassword()), Account.ROLE_ADMIN, Set.of());
         return AccountResponse.from(accountRepository.save(account));
     }
 

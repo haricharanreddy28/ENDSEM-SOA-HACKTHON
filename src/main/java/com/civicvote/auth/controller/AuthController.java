@@ -1,6 +1,7 @@
 package com.civicvote.auth.controller;
 
 import com.civicvote.auth.model.AccountResponse;
+import com.civicvote.auth.model.AdminRequest;
 import com.civicvote.auth.model.AuthRequest;
 import com.civicvote.auth.model.AuthResponse;
 import com.civicvote.auth.model.VoterRequest;
@@ -57,6 +58,14 @@ public class AuthController {
             result.put("eligibleElectionIds", user.getEligibleElectionIds());
         }
         return ResponseEntity.ok(result);
+    }
+
+    /** Administrators can add other administrators (e.g. a shared demo admin). */
+    @PostMapping("/admins")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<AccountResponse> createAdmin(@Valid @RequestBody AdminRequest request) {
+        AccountResponse created = authService.createAdmin(request);
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(created);
     }
 
     @PostMapping("/voters")

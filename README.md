@@ -61,6 +61,7 @@ login and health needs `Authorization: Bearer <token>`.
 |---|---|---|---|
 | POST | `/auth/login` | public | 200 token · 400 · 401 |
 | GET | `/auth/validate` | any | 200 claims of your token |
+| POST | `/auth/admins` | ADMIN | 201 another administrator · 400 · 409 |
 | POST | `/auth/voters` | ADMIN | 201 + Location · 400 · 409 |
 | GET | `/auth/voters?electionId=` | ADMIN | 200 list (optional filter) |
 | GET | `/auth/voters/{voterId}` | ADMIN | 200 · 404 |
@@ -144,11 +145,26 @@ Prerequisites: Java 17+, Maven 3.8+, PostgreSQL 14 on `localhost:5432`, Redis on
 `frontend/` is a plain HTML/CSS/JavaScript single-page app (no build step) that talks only to the
 API Gateway, so every request goes through CORS, the gateway's JWT check and Spring Security.
 
-* **Admin:** create elections with candidates, add/remove candidates, open, close and delete elections,
-  register, disable and delete voters, tally and view results.
-* **Voter:** see their eligible elections, cast one vote per open election, see their votes with the
-  SHA-256 integrity hash, and view published results.
-* **API activity panel:** shows each call's method, path and HTTP status, useful during a demo.
+* **Admin:** dashboard with live stats, election cards (create with candidates, add/remove candidates,
+  open, close, delete, tally), voter management with search, and results with winner/tie detection and charts.
+* **Voter:** ballot with selectable candidate cards and a confirmation step, "you voted" status, SHA-256
+  vote receipts, and published results.
+* **API log** (bottom-left button): every call's method, path and HTTP status, useful during a demo.
+* Responsive layout for laptops and phones.
+
+### Demo accounts
+
+`scripts/seed-demo.sh` (run once the services are up, run again to reset) creates public test users
+and a ready-made demo: one finished election with published results and one open election to vote in.
+The sign-in page has one-click buttons for them:
+
+| Account | Password | Role |
+|---|---|---|
+| `demo.admin` | `DemoAdmin-2026` | ADMIN |
+| `demo.voter1`, `demo.voter2`, `demo.voter3` | `DemoVoter-2026` | VOTER |
+
+These passwords are intentionally public and separate from the real administrator in
+`local-dev.properties`. Remove them for any real use (`DELETE /auth/voters/{id}`).
 
 To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000.
 
