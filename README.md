@@ -152,6 +152,15 @@ API Gateway, so every request goes through CORS, the gateway's JWT check and Spr
 
 To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000.
 
+### Hosted frontend (Vercel)
+
+The frontend is also deployed as static files at https://hackthon-mu-tan.vercel.app (`vercel.json`
+redirects `/` to `/frontend/index.html`). Only the frontend is hosted there: the backend services
+still run on the presenting machine, so open the hosted page **on the computer running the backend**.
+The browser may ask to allow access to the local network the first time; choose **Allow**.
+To point the page at a gateway somewhere else, add `?api=https://your-gateway` to the URL once
+(it is remembered in the browser). The Vercel origin is allowed by the CORS configuration.
+
 ## Testing and demonstration
 
 ```bash

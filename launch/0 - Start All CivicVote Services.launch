@@ -42,5 +42,11 @@
     <booleanAttribute key="org.eclipse.debug.core.launchGroup.6.enabled" value="true"/>
     <stringAttribute key="org.eclipse.debug.core.launchGroup.6.mode" value="inherit"/>
     <stringAttribute key="org.eclipse.debug.core.launchGroup.6.name" value="7 - API Gateway"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.7.adoptIfRunning" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.actionParam" value="Serving HTTP"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.7.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.name" value="8 - Web Frontend"/>
     <listAttribute key="org.eclipse.debug.ui.favoriteGroups"><listEntry value="org.eclipse.debug.ui.launchGroup.run"/></listAttribute>
 </launchConfiguration>
