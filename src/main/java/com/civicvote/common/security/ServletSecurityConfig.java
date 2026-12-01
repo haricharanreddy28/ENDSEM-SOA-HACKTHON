@@ -58,7 +58,7 @@ public class ServletSecurityConfig {
                         .antMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // Auth Service: account management is admin-only
-                        .antMatchers("/auth/voters", "/auth/voters/**").hasRole("ADMIN")
+                        .antMatchers("/auth/voters", "/auth/voters/**", "/auth/admins").hasRole("ADMIN")
                         // Election Service: reads for everyone, changes for admins
                         .antMatchers(HttpMethod.POST, "/elections", "/elections/**").hasRole("ADMIN")
                         .antMatchers(HttpMethod.PUT, "/elections/**").hasRole("ADMIN")
@@ -77,7 +77,7 @@ public class ServletSecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origins:http://localhost:3000,http://localhost:4200,http://localhost:5173}")
+            @Value("${app.cors.allowed-origins:http://localhost:3000,http://localhost:4200,http://localhost:5173,https://hackthon-mu-tan.vercel.app}")
             String allowedOrigins) {
         return corsSource(allowedOrigins);
     }

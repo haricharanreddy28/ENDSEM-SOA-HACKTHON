@@ -61,6 +61,7 @@ login and health needs `Authorization: Bearer <token>`.
 |---|---|---|---|
 | POST | `/auth/login` | public | 200 token · 400 · 401 |
 | GET | `/auth/validate` | any | 200 claims of your token |
+| POST | `/auth/admins` | ADMIN | 201 another administrator · 400 · 409 |
 | POST | `/auth/voters` | ADMIN | 201 + Location · 400 · 409 |
 | GET | `/auth/voters?electionId=` | ADMIN | 200 list (optional filter) |
 | GET | `/auth/voters/{voterId}` | ADMIN | 200 · 404 |
@@ -178,13 +179,10 @@ per Render workspace), and a free Redis (Key Value) instance.
 
 1. Push this repo to GitHub, then on [Render](https://dashboard.render.com), **New → Blueprint**,
    point it at the repo. Render reads `render.yaml` and creates every service automatically.
-2. On [Vercel](https://vercel.com), **Add New → Project**, import the same repo, set
-   **Root Directory** to `frontend`, and name the project **`civicvote`** (the backend's CORS
-   config in `render.yaml` already expects `https://civicvote.vercel.app` — rename it in
-   `render.yaml` first if you use a different project name). Deploy with no build command.
-3. Open the Vercel URL — it talks to the Render-deployed gateway automatically
-   (`frontend/index.html` detects it isn't running on localhost and points at
-   `https://civicvote-gateway.onrender.com`).
+2. Open the already-hosted frontend at https://hackthon-mu-tan.vercel.app and add
+   `?api=https://civicvote-gateway.onrender.com` to the URL once (see "Hosted frontend (Vercel)"
+   above) — no separate Vercel deployment needed, `render.yaml`'s CORS config already allows
+   that origin.
 
 **Why the config looks different from `docker-compose.yml`:** Render's *free* web services can't
 receive traffic from each other over its private network (only paid plans support that), which
@@ -204,17 +202,39 @@ to warm everything up.
 `frontend/` is a plain HTML/CSS/JavaScript single-page app (no build step) that talks only to the
 API Gateway, so every request goes through CORS, the gateway's JWT check and Spring Security.
 
-* **Admin:** create elections with candidates, add/remove candidates, open, close and delete elections,
-  register, disable and delete voters, tally and view results.
-* **Voter:** see their eligible elections, cast one vote per open election, see their votes with the
-  SHA-256 integrity hash, and view published results.
-* **API activity panel:** a collapsible "⚡ API log" panel showing each call's method, path and
-  HTTP status, useful during a demo.
-* **Demo quick-login:** one-click tiles for an admin and three voter accounts on the sign-in
-  screen, so a reviewer can explore every role without typing credentials.
+* **Admin:** dashboard with live stats, election cards (create with candidates, add/remove candidates,
+  open, close, delete, tally), voter management with search, and results with winner/tie detection and charts.
+* **Voter:** ballot with selectable candidate cards and a confirmation step, "you voted" status, SHA-256
+  vote receipts, and published results.
+* **API log** (bottom-left button): every call's method, path and HTTP status, useful during a demo.
+* Responsive layout for laptops and phones.
+
+### Demo accounts
+
+`scripts/seed-demo.sh` (run once the services are up, run again to reset) creates public test users
+and a ready-made demo: one finished election with published results and one open election to vote in.
+The sign-in page has one-click buttons for them:
+
+| Account | Password | Role |
+|---|---|---|
+| `demo.admin` | `DemoAdmin-2026` | ADMIN |
+| `demo.voter1`, `demo.voter2`, `demo.voter3` | `DemoVoter-2026` | VOTER |
+
+These passwords are intentionally public and separate from the real administrator in
+`local-dev.properties`. Remove them for any real use (`DELETE /auth/voters/{id}`).
 
 To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000
 (or `docker compose up frontend` — see above).
+
+### Hosted frontend (Vercel)
+
+The frontend is also deployed as static files at https://hackthon-mu-tan.vercel.app (`vercel.json`
+redirects `/` to `/frontend/index.html`). By default it points at `http://localhost:8000`, so the
+backend services still need to be running on **the computer opening the page** (the browser may ask
+to allow access to the local network the first time; choose **Allow**) — unless you've deployed the
+backend to Render (see above), in which case add `?api=https://civicvote-gateway.onrender.com` to
+the hosted URL once; it's remembered in the browser from then on, and the Vercel origin is already
+allowed by `render.yaml`'s CORS configuration. Either way the frontend is the same code.
 
 ## Testing and demonstration
 

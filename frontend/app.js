@@ -1,23 +1,49 @@
 // CivicVote web client: plain JavaScript, talks only to the API Gateway.
 const API = window.CIVICVOTE_API || 'http://localhost:8000';
-const state = { token: sessionStorage.getItem('civicvote.token'), user: null, elections: [] };
+const DEMO_ACCOUNTS = window.CIVICVOTE_DEMO_ACCOUNTS || [];
+
+const state = {
+  token: sessionStorage.getItem('civicvote.token'),
+  user: null,
+  elections: [],
+  voters: [],
+  results: [],
+  votes: [],
+  filter: 'ALL',
+};
 
 const $ = (selector) => document.querySelector(selector);
 
 /** Builds a DOM element; text is always set with textContent (no HTML injection). */
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
+  for (const [key, value] of Object.entries(props || {})) {
     if (key === 'class') el.className = value;
+    else if (key === 'style') el.setAttribute('style', value);
     else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else if (value === true) el.setAttribute(key, '');
     else if (value !== undefined && value !== null && value !== false) el.setAttribute(key, value);
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     el.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return el;
 }
+
+const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6'];
+function avatar(name, extraClass = '') {
+  const text = String(name || '?');
+  let hash = 0;
+  for (const ch of text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const initials = text.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+  return h('div', { class: 'avatar ' + extraClass, style: 'background:' + COLORS[hash % COLORS.length] }, initials || '?');
+}
+
+const pill = (text) => h('span', { class: 'pill ' + text }, text);
+const formatDate = (iso) => iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined,
+  { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const electionName = (id) => (state.elections.find((e) => e.electionId === id) || {}).electionName || 'Election #' + id;
 
 // ---------- API ----------
 
@@ -29,11 +55,12 @@ async function api(method, path, body) {
   try {
     response = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (e) {
-    logCall(method, path, 0, 'network error: is the gateway running?');
-    throw new Error('Cannot reach the API Gateway at ' + API);
+    logCall(method, path, 0, 'network error');
+    throw new Error('Cannot reach the API Gateway at ' + API + '. Is the backend running?');
   }
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { data = { error: text }; }
   logCall(method, path, response.status, summarize(data));
   if (!response.ok) {
     if (response.status === 401 && state.user) {
@@ -51,65 +78,94 @@ function summarize(data) {
   if (Array.isArray(data)) return data.length + ' item(s)';
   if (data.error) return data.error;
   if (data.token) return 'token issued for ' + data.voterId;
-  return JSON.stringify(data).slice(0, 140);
+  return JSON.stringify(data).slice(0, 160);
 }
 
+let logCount = 0;
 function logCall(method, path, status, detail) {
-  const item = h('li', {},
-    h('span', { class: 'status s' + String(status)[0] }, status || 'ERR'),
-    h('span', { class: 'method' }, method),
+  $('#log').prepend(h('li', {},
+    h('span', { class: 'st s' + String(status)[0] }, status || 'ERR'),
+    h('span', { class: 'm' }, method),
     h('span', {}, path),
-    h('span', { class: 'detail' }, detail));
-  $('#log').prepend(item);
-  const count = $('#log').children.length;
-  const badge = $('#log-count');
-  badge.textContent = count;
-  badge.classList.remove('hidden');
+    h('span', { class: 'd' }, detail)));
+  $('#log-count').textContent = ++logCount;
 }
 
-function toast(message, isError = false) {
-  const el = $('#toast');
-  el.textContent = message;
-  el.className = 'toast' + (isError ? ' error' : '');
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.add('hidden'), 4000);
+function toast(message, type = 'info') {
+  const icon = { success: '✓', error: '⚠', info: 'ℹ' }[type];
+  const el = h('div', { class: 'toast ' + type }, h('b', {}, icon), h('span', {}, message));
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), type === 'error' ? 6000 : 3500);
 }
 
-/** Runs an action and shows its error, if any, as a toast. */
-async function attempt(action, successMessage) {
+/** Runs an action, shows a spinner on the button and any error as a toast. */
+async function run(button, action, successMessage) {
+  if (button) { button.disabled = true; button.classList.add('loading'); }
   try {
     const result = await action();
-    if (successMessage) toast(successMessage);
+    if (successMessage) toast(successMessage, 'success');
     return result;
   } catch (e) {
-    toast(e.message, true);
+    toast(e.message, 'error');
     return undefined;
+  } finally {
+    if (button) { button.disabled = false; button.classList.remove('loading'); }
   }
 }
 
+function confirmBox(title, text, yesLabel = 'Confirm') {
+  const dialog = $('#confirm-dialog');
+  $('#confirm-title').textContent = title;
+  $('#confirm-text').textContent = text;
+  $('#confirm-yes').textContent = yesLabel;
+  dialog.showModal();
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      dialog.close();
+      $('#confirm-yes').onclick = null;
+      $('#confirm-no').onclick = null;
+      resolve(answer);
+    };
+    $('#confirm-yes').onclick = () => done(true);
+    $('#confirm-no').onclick = () => done(false);
+  });
+}
+
 // ---------- Session ----------
+
+function renderDemoAccounts() {
+  const grid = $('#demo-accounts');
+  grid.replaceChildren(...DEMO_ACCOUNTS.map((account) => h('button', {
+    type: 'button', class: 'demo-btn' + (account.role === 'ADMIN' ? ' admin' : ''),
+    onclick: (event) => run(event.currentTarget, () => login(account.id, account.password)),
+  }, avatar(account.label), h('div', {}, h('b', {}, account.label + ' ', pill(account.role)), h('small', {}, account.hint)))));
+}
 
 async function login(voterId, password) {
   const result = await api('POST', '/auth/login', { voterId, password });
   state.token = result.token;
   sessionStorage.setItem('civicvote.token', state.token);
   await loadSession();
+  toast('Signed in as ' + voterId, 'success');
 }
 
 async function loadSession() {
   state.user = await api('GET', '/auth/validate');
   $('#who').textContent = state.user.voterId;
-  $('#role').textContent = state.user.role;
-  $('#role').className = 'badge ' + state.user.role;
-  $('#session').classList.remove('hidden');
+  const role = $('#role');
+  role.textContent = state.user.role;
+  role.className = 'pill ' + state.user.role;
+  $('#avatar').replaceWith(Object.assign(avatar(state.user.voterId), { id: 'avatar' }));
   $('#login-view').classList.add('hidden');
+  $('#app-view').classList.remove('hidden');
   if (state.user.role === 'ADMIN') {
-    showTab('elections');
-    $('#admin-view').classList.remove('hidden');
+    setNav([['dashboard', 'Dashboard'], ['elections', 'Elections'], ['voters', 'Voters'], ['results', 'Results']]);
     await refreshAdmin();
+    go('dashboard');
   } else {
-    $('#voter-view').classList.remove('hidden');
+    setNav([['ballot', 'My ballot'], ['results', 'Results']]);
     await refreshVoter();
+    go('ballot');
   }
 }
 
@@ -117,304 +173,382 @@ function logout() {
   state.token = null;
   state.user = null;
   sessionStorage.removeItem('civicvote.token');
-  for (const id of ['#session', '#admin-view', '#voter-view']) $(id).classList.add('hidden');
+  $('#app-view').classList.add('hidden');
   $('#login-view').classList.remove('hidden');
 }
 
-// ---------- Admin: elections ----------
+// ---------- Navigation ----------
+
+function setNav(items) {
+  $('#nav').replaceChildren(...items.map(([page, label]) => h('button', { 'data-page': page, onclick: () => go(page) }, label)));
+}
+
+function go(page) {
+  document.querySelectorAll('.page').forEach((p) => p.classList.toggle('hidden', p.id !== 'page-' + page));
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------- Admin ----------
 
 async function refreshAdmin() {
-  state.elections = await api('GET', '/elections');
+  const [elections, voters, results] = await Promise.all([
+    api('GET', '/elections'), api('GET', '/auth/voters'), api('GET', '/results')]);
+  state.elections = elections.sort((a, b) => b.electionId - a.electionId);
+  state.voters = voters;
+  state.results = results;
+  renderDashboard();
   renderElections();
-  renderElectionSelects();
-  await loadVoters();
+  renderVoters();
+  renderResults();
+}
+
+function renderDashboard() {
+  const count = (status) => state.elections.filter((e) => e.status === status).length;
+  const published = new Set(state.results.map((r) => r.electionId)).size;
+  const stat = (icon, bg, value, label) => h('div', { class: 'stat' },
+    h('div', { class: 'stat-icon', style: 'background:' + bg }, icon), h('div', {}, h('b', {}, value), h('span', {}, label)));
+  $('#stats').replaceChildren(
+    stat('🗳️', '#eef2ff', state.elections.length, 'Elections'),
+    stat('🟢', '#ecfdf5', count('OPEN'), 'Open for voting'),
+    stat('👥', '#f0f9ff', state.voters.length, 'Registered voters'),
+    stat('🏆', '#fffbeb', published, 'Results published'));
+  const recent = state.elections.slice(0, 6);
+  $('#dashboard-elections').replaceChildren(...(recent.length ? recent.map((e) => h('div', { class: 'list-row' },
+    avatar(e.electionName),
+    h('div', { class: 'grow' }, h('b', {}, e.electionName), h('small', {}, ' · ' + formatDate(e.electionDate) + ' · '
+      + e.candidates.length + ' candidate(s)')),
+    pill(e.status))) : [emptyState('🗳️', 'No elections yet', 'Create your first election to get started.')]));
+}
+
+function emptyState(icon, title, text) {
+  return h('div', { class: 'empty' }, h('span', { class: 'big' }, icon), h('b', {}, title), h('div', {}, text));
 }
 
 function renderElections() {
-  const body = $('#elections-body');
-  body.replaceChildren();
-  if (!state.elections.length) {
-    body.append(h('tr', {}, h('td', { colspan: 6, class: 'muted' }, 'No elections yet. Create one below.')));
-  }
-  for (const e of state.elections) {
-    const actions = [];
-    if (e.status === 'PENDING') {
-      actions.push(h('button', { onclick: () => changeStatus(e, 'OPEN') }, 'Open'));
-      actions.push(h('button', { class: 'danger', onclick: () => deleteElection(e) }, 'Delete'));
-    }
-    if (e.status === 'OPEN') actions.push(h('button', { onclick: () => changeStatus(e, 'CLOSED') }, 'Close'));
-    if (e.status === 'CLOSED') actions.push(h('button', { onclick: () => tally(e) }, 'Tally results'));
-    const candidates = e.candidates.map((c) => {
-      const removable = e.status === 'PENDING'
-        ? h('button', { class: 'secondary', title: 'Remove', onclick: () => removeCandidate(e, c) }, '×') : null;
-      return h('div', {}, c.candidateCode + ' – ' + c.name + (c.party ? ' (' + c.party + ')' : ''), ' ', removable);
-    });
-    body.append(h('tr', {},
-      h('td', {}, e.electionId),
-      h('td', {}, e.electionName),
-      h('td', {}, e.electionDate),
-      h('td', {}, h('span', { class: 'badge ' + e.status }, e.status)),
-      h('td', {}, candidates.length ? candidates : h('span', { class: 'muted' }, 'none')),
-      h('td', {}, actions)));
-  }
+  const filters = ['ALL', 'PENDING', 'OPEN', 'CLOSED'];
+  $('#election-filters').replaceChildren(...filters.map((f) => h('button', {
+    class: 'chip-btn' + (state.filter === f ? ' active' : ''),
+    onclick: () => { state.filter = f; renderElections(); },
+  }, f === 'ALL' ? 'All (' + state.elections.length + ')'
+    : f[0] + f.slice(1).toLowerCase() + ' (' + state.elections.filter((e) => e.status === f).length + ')')));
+  const shown = state.elections.filter((e) => state.filter === 'ALL' || e.status === state.filter);
+  $('#election-cards').replaceChildren(...(shown.length ? shown.map(electionCard)
+    : [emptyState('📭', 'Nothing here', 'No elections match this filter.')]));
 }
 
-function renderElectionSelects() {
-  const pending = state.elections.filter((e) => e.status === 'PENDING');
-  $('#candidate-election').replaceChildren(...pending.map((e) =>
-    h('option', { value: e.electionId }, '#' + e.electionId + ' ' + e.electionName)));
-  const current = $('#results-election').value;
-  $('#results-election').replaceChildren(h('option', { value: '' }, 'Choose an election'),
-    ...state.elections.map((e) => h('option', { value: e.electionId }, '#' + e.electionId + ' ' + e.electionName + ' (' + e.status + ')')));
-  if (current) $('#results-election').value = current;
+function electionCard(e) {
+  const pending = e.status === 'PENDING';
+  const hasResults = state.results.some((r) => r.electionId === e.electionId);
+  const candidates = e.candidates.map((c) => h('div', { class: 'candidate' }, avatar(c.name),
+    h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, c.candidateCode + (c.party ? ' · ' + c.party : ''))),
+    pending ? h('button', { class: 'icon-btn', title: 'Remove candidate', onclick: (ev) => removeCandidate(ev.currentTarget, e, c) }, '✕') : null));
+
+  const actions = [];
+  if (pending) {
+    actions.push(h('button', { class: 'btn btn-success btn-sm', onclick: (ev) => changeStatus(ev.currentTarget, e, 'OPEN') }, '▶ Open voting'));
+    actions.push(h('button', { class: 'btn btn-danger btn-sm', onclick: (ev) => deleteElection(ev.currentTarget, e) }, 'Delete'));
+  } else if (e.status === 'OPEN') {
+    actions.push(h('button', { class: 'btn btn-warn btn-sm', onclick: (ev) => changeStatus(ev.currentTarget, e, 'CLOSED') }, '■ Close voting'));
+  } else if (hasResults) {
+    actions.push(h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('results') }, '📊 View results'));
+  } else {
+    actions.push(h('button', { class: 'btn btn-primary btn-sm', onclick: (ev) => tally(ev.currentTarget, e) }, '📊 Tally results'));
+  }
+
+  let addForm = null;
+  if (pending) {
+    addForm = h('form', { class: 'add-candidate', onsubmit: (ev) => addCandidate(ev, e) },
+      h('input', { name: 'candidateCode', placeholder: 'Code', required: true, pattern: '[A-Za-z0-9_-]{1,64}', title: 'Letters, digits, _ or -' }),
+      h('input', { name: 'name', placeholder: 'Candidate name', required: true }),
+      h('input', { name: 'party', placeholder: 'Party' }),
+      h('button', { class: 'btn btn-ghost btn-sm', type: 'submit' }, 'Add'));
+  }
+
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-top' },
+      h('div', {}, h('h3', {}, e.electionName), h('div', { class: 'card-sub' }, '#' + e.electionId + ' · ' + formatDate(e.electionDate))),
+      pill(e.status)),
+    h('div', { class: 'candidates' }, candidates.length ? candidates
+      : h('div', { class: 'muted tiny' }, 'No candidates yet. Add at least one before opening.')),
+    addForm,
+    h('div', { class: 'card-actions' }, actions));
 }
 
-async function changeStatus(election, status) {
-  await attempt(async () => {
+async function changeStatus(button, election, status) {
+  if (status === 'CLOSED' && !await confirmBox('Close voting?', 'Voters will no longer be able to vote in "'
+    + election.electionName + '". A closed election cannot be reopened.', 'Close voting')) return;
+  await run(button, async () => {
     await api('PUT', '/elections/' + election.electionId,
       { electionName: election.electionName, electionDate: election.electionDate, status });
     await refreshAdmin();
-  }, 'Election #' + election.electionId + ' is now ' + status);
+  }, status === 'OPEN' ? 'Voting is open for "' + election.electionName + '"' : 'Voting closed');
 }
 
-async function deleteElection(election) {
-  if (!confirm('Delete election "' + election.electionName + '"?')) return;
-  await attempt(async () => {
+async function deleteElection(button, election) {
+  if (!await confirmBox('Delete election?', '"' + election.electionName + '" and its candidates will be removed.', 'Delete')) return;
+  await run(button, async () => {
     await api('DELETE', '/elections/' + election.electionId);
     await refreshAdmin();
   }, 'Election deleted');
 }
 
-async function removeCandidate(election, candidate) {
-  await attempt(async () => {
+async function addCandidate(event, election) {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  await run(event.target.querySelector('button'), async () => {
+    await api('POST', '/elections/' + election.electionId + '/candidates', {
+      candidateCode: form.get('candidateCode').trim(), name: form.get('name').trim(),
+      party: form.get('party').trim() || null,
+    });
+    await refreshAdmin();
+  }, 'Candidate added');
+}
+
+async function removeCandidate(button, election, candidate) {
+  await run(button, async () => {
     await api('DELETE', '/elections/' + election.electionId + '/candidates/' + candidate.candidateId);
     await refreshAdmin();
-  }, 'Candidate removed');
+  }, candidate.name + ' removed');
 }
 
-async function tally(election) {
-  await attempt(async () => {
+async function tally(button, election) {
+  await run(button, async () => {
     await api('POST', '/results/election/' + election.electionId + '/tally');
-    showTab('results');
-    $('#results-election').value = election.electionId;
-    await showAdminResults();
-  }, 'Results published for election #' + election.electionId);
+    await refreshAdmin();
+    go('results');
+  }, 'Results published for "' + election.electionName + '"');
 }
 
-function parseCandidates(text) {
-  return text.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
-    const [candidateCode, name, party] = line.split(',').map((part) => part.trim());
-    return { candidateCode, name: name || candidateCode, party: party || null };
-  });
-}
+// ----- Voters -----
 
-// ---------- Admin: voters ----------
-
-async function loadVoters() {
-  const voters = await api('GET', '/auth/voters');
+function renderVoters() {
+  const query = $('#voter-search').value.trim().toLowerCase();
+  const shown = state.voters.filter((v) => v.voterId.toLowerCase().includes(query));
   const body = $('#voters-body');
-  body.replaceChildren();
-  if (!voters.length) body.append(h('tr', {}, h('td', { colspan: 4, class: 'muted' }, 'No voters yet.')));
-  for (const v of voters) {
-    body.append(h('tr', {},
-      h('td', {}, v.voterId),
-      h('td', {}, v.eligibleElectionIds.join(', ')),
-      h('td', {}, v.enabled ? 'active' : 'disabled'),
-      h('td', {},
-        h('button', { class: 'secondary', onclick: () => setVoterEnabled(v, !v.enabled) }, v.enabled ? 'Disable' : 'Enable'),
-        h('button', { class: 'danger', onclick: () => deleteVoter(v) }, 'Delete'))));
+  if (!shown.length) {
+    body.replaceChildren(h('tr', {}, h('td', { colspan: 5 }, emptyState('👥', 'No voters found', 'Register voters to let them vote.'))));
+    return;
   }
+  body.replaceChildren(...shown.map((v) => h('tr', {},
+    h('td', {}, h('div', { class: 'who' }, avatar(v.voterId), v.voterId)),
+    h('td', {}, v.eligibleElectionIds.map((id) => h('span', { class: 'tag', title: electionName(id) }, '#' + id))),
+    h('td', {}, h('span', { class: 'pill ' + (v.enabled ? 'OPEN' : 'CLOSED') }, v.enabled ? 'Active' : 'Disabled')),
+    h('td', { class: 'muted' }, v.createdAt ? new Date(v.createdAt).toLocaleDateString() : ''),
+    h('td', { style: 'text-align:right; white-space:nowrap' },
+      h('button', { class: 'btn btn-ghost btn-sm', onclick: (ev) => setVoterEnabled(ev.currentTarget, v, !v.enabled) },
+        v.enabled ? 'Disable' : 'Enable'), ' ',
+      h('button', { class: 'btn btn-danger btn-sm', onclick: (ev) => deleteVoter(ev.currentTarget, v) }, 'Delete')))));
 }
 
-async function setVoterEnabled(voter, enabled) {
-  await attempt(async () => {
+async function setVoterEnabled(button, voter, enabled) {
+  await run(button, async () => {
     await api('PUT', '/auth/voters/' + encodeURIComponent(voter.voterId), { enabled });
-    await loadVoters();
+    await refreshAdmin();
   }, voter.voterId + (enabled ? ' enabled' : ' disabled'));
 }
 
-async function deleteVoter(voter) {
-  if (!confirm('Delete voter ' + voter.voterId + '?')) return;
-  await attempt(async () => {
+async function deleteVoter(button, voter) {
+  if (!await confirmBox('Delete voter?', voter.voterId + ' will no longer be able to sign in.', 'Delete')) return;
+  await run(button, async () => {
     await api('DELETE', '/auth/voters/' + encodeURIComponent(voter.voterId));
-    await loadVoters();
+    await refreshAdmin();
   }, 'Voter deleted');
 }
 
 // ---------- Results ----------
 
-function resultsTable(results) {
-  if (!results.length) return h('p', { class: 'muted' }, 'No results published yet.');
-  const top = Math.max(...results.map((r) => r.voteCount), 1);
-  const total = results.reduce((sum, r) => sum + r.voteCount, 0);
-  return h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}, 'Candidate'), h('th', {}, 'Votes'), h('th', { style: 'width:40%' }, ''), h('th', {}, 'Certificate'))),
-    h('tbody', {}, results.map((r, i) => h('tr', { class: i === 0 && r.voteCount > 0 ? 'winner' : '' },
-      h('td', {}, (i === 0 && r.voteCount > 0 ? '🏆 ' : '') + r.candidateName + ' (' + r.candidateId + ')'),
-      h('td', {}, r.voteCount + (total ? ' (' + Math.round(100 * r.voteCount / total) + '%)' : '')),
-      h('td', {}, h('div', { class: 'bar', style: 'width:' + (100 * r.voteCount / top) + '%' })),
-      h('td', { class: 'hash' }, r.auditCertificate)))));
+function resultCard(electionId, results, title) {
+  const sorted = [...results].sort((a, b) => b.voteCount - a.voteCount);
+  const total = sorted.reduce((sum, r) => sum + r.voteCount, 0);
+  const top = sorted.length ? sorted[0].voteCount : 0;
+  const leaders = sorted.filter((r) => r.voteCount === top && top > 0);
+  const banner = leaders.length === 1
+    ? h('div', { class: 'winner' }, h('span', { class: 'trophy' }, '🏆'),
+      h('div', {}, h('small', {}, 'WINNER'), h('b', {}, leaders[0].candidateName), h('div', { class: 'tiny' },
+        top + ' of ' + total + ' votes (' + Math.round(100 * top / total) + '%)')))
+    : leaders.length > 1
+      ? h('div', { class: 'winner' }, h('span', { class: 'trophy' }, '🤝'),
+        h('div', {}, h('small', {}, 'TIE'), h('b', {}, leaders.map((r) => r.candidateName).join(' & '))))
+      : h('div', { class: 'muted' }, 'No votes were cast.');
+  const rows = sorted.map((r) => h('div', { class: 'bar-row' + (r.voteCount === top && top > 0 ? ' first' : '') },
+    h('div', { class: 'bar-label' }, r.candidateName, h('small', {}, r.candidateId)),
+    h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: 'width:0%', 'data-width': (top ? 100 * r.voteCount / top : 0) + '%' })),
+    h('div', { class: 'bar-count' }, r.voteCount + (total ? ' · ' + Math.round(100 * r.voteCount / total) + '%' : ''))));
+  return h('div', { class: 'panel result-card' },
+    h('div', { class: 'panel-head' }, h('h3', {}, title || electionName(electionId)), h('span', { class: 'muted tiny' },
+      total + ' vote(s) · election #' + electionId)),
+    banner, rows,
+    h('details', { class: 'cert' }, h('summary', {}, 'Audit certificates'),
+      sorted.map((r) => h('div', {}, r.candidateId + ': ' + r.auditCertificate))));
 }
 
-async function showAdminResults() {
-  const id = $('#results-election').value;
-  if (!id) return $('#results-admin').replaceChildren();
-  const results = await attempt(() => api('GET', '/results/election/' + id));
-  if (results) $('#results-admin').replaceChildren(resultsTable(results));
+function animateBars() {
+  requestAnimationFrame(() => document.querySelectorAll('.bar-fill[data-width]').forEach((bar) => {
+    bar.style.width = bar.dataset.width;
+  }));
+}
+
+function renderResults() {
+  const byElection = new Map();
+  for (const r of state.results) {
+    if (!byElection.has(r.electionId)) byElection.set(r.electionId, []);
+    byElection.get(r.electionId).push(r);
+  }
+  const ids = [...byElection.keys()].sort((a, b) => b - a);
+  $('#results-list').replaceChildren(...(ids.length ? ids.map((id) => resultCard(id, byElection.get(id)))
+    : [h('div', { class: 'panel' }, emptyState('📊', 'No results yet', 'Close an election and tally it to publish results.'))]));
+  animateBars();
 }
 
 // ---------- Voter ----------
 
 async function refreshVoter() {
-  const votes = await api('GET', '/votes/voter/' + encodeURIComponent(state.user.voterId));
-  const votedIn = new Map(votes.map((v) => [v.electionId, v]));
-  const ballots = $('#ballots');
-  ballots.replaceChildren();
-  for (const id of state.user.eligibleElectionIds || []) {
-    let election;
-    try {
-      election = await api('GET', '/elections/' + id);
-    } catch (e) {
-      ballots.append(h('div', { class: 'ballot muted' }, 'Election #' + id + ': ' + e.message));
-      continue;
-    }
-    ballots.append(await ballotFor(election, votedIn.get(election.electionId)));
-  }
-  $('#my-votes').replaceChildren(...(votes.length ? votes.map((v) => h('tr', {},
-    h('td', {}, '#' + v.electionId),
-    h('td', {}, v.candidateId),
-    h('td', {}, new Date(Number(v.timestamp)).toLocaleString()),
-    h('td', { class: 'hash' }, v.voteHash))) : [h('tr', {}, h('td', { colspan: 4, class: 'muted' }, 'You have not voted yet.'))]));
+  state.votes = await api('GET', '/votes/voter/' + encodeURIComponent(state.user.voterId));
+  const ids = state.user.eligibleElectionIds || [];
+  const elections = await Promise.all(ids.map((id) => api('GET', '/elections/' + id).catch(() => null)));
+  state.elections = elections.filter(Boolean).sort((a, b) => b.electionId - a.electionId);
+  const closed = state.elections.filter((e) => e.status === 'CLOSED');
+  const results = await Promise.all(closed.map((e) => api('GET', '/results/election/' + e.electionId).catch(() => [])));
+  state.results = results.flat();
+  renderBallots();
+  renderReceipts();
+  renderResults();
 }
 
-async function ballotFor(election, existingVote) {
-  const box = h('div', { class: 'ballot' },
-    h('h4', {}, election.electionName + ' ', h('span', { class: 'badge ' + election.status }, election.status)),
-    h('div', { class: 'muted small' }, 'Election #' + election.electionId + ' · ' + election.electionDate));
-  if (election.status === 'PENDING') {
-    box.append(h('p', { class: 'muted' }, 'Voting has not opened yet.'));
-  } else if (election.status === 'OPEN' && existingVote) {
-    box.append(h('p', {}, '✅ Your vote for ' + existingVote.candidateId + ' is recorded.'));
-  } else if (election.status === 'OPEN') {
-    const form = h('form', { onsubmit: (event) => castVote(event, election) },
-      election.candidates.map((c, i) => h('label', {},
-        h('input', { type: 'radio', name: 'candidate', value: c.candidateCode, required: i === 0 ? 'required' : null }),
-        c.name + (c.party ? ' – ' + c.party : '') + ' (' + c.candidateCode + ')')),
-      h('button', { type: 'submit' }, 'Cast vote'));
-    box.append(form);
-  } else {
-    const results = await attempt(() => api('GET', '/results/election/' + election.electionId));
-    box.append(results && results.length ? resultsTable(results) : h('p', { class: 'muted' }, 'Voting closed. Results not published yet.'));
-  }
-  return box;
+function renderBallots() {
+  const voted = new Map(state.votes.map((v) => [v.electionId, v]));
+  const open = state.elections.filter((e) => e.status === 'OPEN');
+  $('#ballot-title').textContent = open.length ? 'My ballot' : 'My elections';
+  const cards = state.elections.map((e) => {
+    const head = h('div', { class: 'ballot-head' },
+      h('div', {}, h('h3', {}, e.electionName), h('div', { class: 'card-sub' }, formatDate(e.electionDate))), pill(e.status));
+    const vote = voted.get(e.electionId);
+    if (vote) {
+      const candidate = e.candidates.find((c) => c.candidateCode === vote.candidateId);
+      return h('div', { class: 'ballot' }, head, h('div', { class: 'voted' }, h('div', { class: 'check' }, '✓'),
+        h('div', {}, h('b', {}, 'You voted for ' + (candidate ? candidate.name : vote.candidateId)),
+          h('div', { class: 'tiny muted' }, 'Recorded ' + new Date(Number(vote.timestamp)).toLocaleString()))));
+    }
+    if (e.status === 'PENDING') {
+      return h('div', { class: 'ballot' }, head, h('p', { class: 'muted' }, 'Voting has not opened yet.'));
+    }
+    if (e.status === 'CLOSED') {
+      return h('div', { class: 'ballot' }, head, h('p', { class: 'muted' }, 'Voting has closed. ',
+        h('button', { class: 'btn btn-link', onclick: () => go('results') }, 'See results →')));
+    }
+    const form = h('form', { onsubmit: (ev) => castVote(ev, e) },
+      h('div', { class: 'choices' }, e.candidates.map((c) => h('label', { class: 'choice' },
+        h('input', { type: 'radio', name: 'candidate', value: c.candidateCode, required: true }),
+        avatar(c.name), h('div', {}, h('b', {}, c.name), h('small', {}, (c.party || 'Independent') + ' · ' + c.candidateCode))))),
+      h('button', { type: 'submit', class: 'btn btn-primary' }, 'Cast my vote'));
+    return h('div', { class: 'ballot' }, head, form);
+  });
+  $('#ballots').replaceChildren(...(cards.length ? cards
+    : [h('div', { class: 'panel' }, emptyState('🗳️', 'No elections for you yet', 'An administrator has to make you eligible for an election.'))]));
+}
+
+function renderReceipts() {
+  $('#receipts').replaceChildren(...(state.votes.length ? state.votes.map((v) => h('div', { class: 'receipt' },
+    h('div', {}, h('b', {}, electionName(v.electionId)), h('span', { class: 'muted' }, ' · ' + v.candidateId)),
+    h('span', { class: 'muted tiny' }, new Date(Number(v.timestamp)).toLocaleString()),
+    h('div', { class: 'hash' }, 'SHA-256 ' + v.voteHash)))
+    : [h('div', { class: 'muted' }, 'Your vote receipts will appear here.')]));
 }
 
 async function castVote(event, election) {
   event.preventDefault();
-  const candidateId = new FormData(event.target).get('candidate');
-  await attempt(async () => {
-    await api('POST', '/votes', { electionId: election.electionId, voterId: state.user.voterId, candidateId });
+  const code = new FormData(event.target).get('candidate');
+  const candidate = election.candidates.find((c) => c.candidateCode === code);
+  if (!await confirmBox('Confirm your vote', 'Vote for ' + candidate.name + ' in "' + election.electionName
+    + '"? Your vote is final and cannot be changed.', 'Cast vote')) return;
+  await run(event.target.querySelector('button[type=submit]'), async () => {
+    await api('POST', '/votes', { electionId: election.electionId, voterId: state.user.voterId, candidateId: code });
     await refreshVoter();
-  }, 'Vote recorded');
+  }, 'Your vote has been recorded');
 }
 
-// ---------- Demo accounts ----------
+// ---------- Dialog forms ----------
 
-const DEMO_ACCOUNTS = [
-  { id: 'demo-admin', password: '4bbe8e91ff0c311b87a5c94a301fac72', label: 'Admin', role: 'ADMIN', initials: 'A', color: '#2f5bea', desc: 'Create elections, manage voters, publish results' },
-  { id: 'voter1', password: 'VoterDemo123!', label: 'Voter 1', role: 'VOTER', initials: 'V1', color: '#1a8f55', desc: 'Cast a vote' },
-  { id: 'voter2', password: 'VoterDemo123!', label: 'Voter 2', role: 'VOTER', initials: 'V2', color: '#1a8f55', desc: 'Cast a vote' },
-  { id: 'voter3', password: 'VoterDemo123!', label: 'Voter 3', role: 'VOTER', initials: 'V3', color: '#b7791f', desc: 'Cast a vote' },
-];
-
-function renderDemoAccounts() {
-  const admin = DEMO_ACCOUNTS[0];
-  const voters = DEMO_ACCOUNTS.slice(1);
-  $('#demo-accounts').replaceChildren(
-    h('div', { class: 'demo-divider' }, 'or try a demo account'),
-    h('div', { class: 'demo-grid' },
-      demoTile(admin, true),
-      h('div', { class: 'demo-grid', style: 'grid-template-columns:repeat(3,1fr)' }, ...voters.map((v) => demoTile(v, false)))),
-    h('p', { class: 'demo-note' }, 'Demo accounts run against this machine’s own services. If a demo login fails, make sure the backend is running.'));
+function candidateRow() {
+  const row = h('div', { class: 'cand-row' },
+    h('input', { name: 'code', placeholder: 'Code (e.g. ASHA)', required: true, pattern: '[A-Za-z0-9_-]{1,64}' }),
+    h('input', { name: 'name', placeholder: 'Full name', required: true }),
+    h('input', { name: 'party', placeholder: 'Party' }),
+    h('button', { type: 'button', class: 'icon-btn', title: 'Remove', onclick: () => row.remove() }, '✕'));
+  return row;
 }
 
-function demoTile(acc, wide) {
-  return h('button', { type: 'button', class: 'demo-tile', onclick: () => demoLogin(acc) },
-    h('span', { class: 'avatar', style: 'background:' + acc.color }, acc.initials),
-    h('span', {},
-      h('span', {}, h('span', { class: 'demo-name' }, acc.label), h('span', { class: 'demo-role ' + acc.role }, '● ' + acc.role)),
-      h('div', { class: 'demo-desc' }, acc.desc)));
+function openElectionDialog() {
+  const form = $('#election-form');
+  form.reset();
+  form.electionDate.value = new Date().toISOString().slice(0, 10);
+  $('#candidate-rows').replaceChildren(candidateRow(), candidateRow());
+  $('#election-dialog').showModal();
 }
 
-async function demoLogin(acc) {
-  await attempt(() => login(acc.id, acc.password));
+function openVoterDialog() {
+  $('#voter-form').reset();
+  const choosable = state.elections.filter((e) => e.status !== 'CLOSED');
+  $('#voter-elections').replaceChildren(...(choosable.length ? choosable.map((e) => h('label', {},
+    h('input', { type: 'checkbox', name: 'elections', value: e.electionId }), '#' + e.electionId + ' ' + e.electionName, ' ', pill(e.status)))
+    : [h('div', { class: 'muted tiny' }, 'Create an election first.')]));
+  $('#voter-dialog').showModal();
 }
-
-// ---------- Wiring ----------
-
-function showTab(name) {
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + name));
-}
-
-$('#api-base').textContent = API;
-$('#api-base-2').textContent = API;
-$('#clear-log').addEventListener('click', () => {
-  $('#log').replaceChildren();
-  $('#log-count').classList.add('hidden');
-});
-$('#log-fab').addEventListener('click', () => $('#log-panel').classList.toggle('hidden'));
-$('#logout').addEventListener('click', logout);
-renderDemoAccounts();
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-$('#results-election').addEventListener('change', showAdminResults);
-
-$('#login-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const form = new FormData(event.target);
-  await attempt(async () => {
-    await login(form.get('voterId').trim(), form.get('password'));
-    event.target.reset();
-  });
-});
 
 $('#election-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const form = new FormData(event.target);
-  await attempt(async () => {
-    await api('POST', '/elections', {
-      electionName: form.get('electionName').trim(),
-      electionDate: form.get('electionDate'),
-      candidates: parseCandidates(form.get('candidates')),
-    });
-    event.target.reset();
+  const form = event.target;
+  const candidates = [...form.querySelectorAll('.cand-row')].map((row) => ({
+    candidateCode: row.querySelector('[name=code]').value.trim(),
+    name: row.querySelector('[name=name]').value.trim(),
+    party: row.querySelector('[name=party]').value.trim() || null,
+  }));
+  await run(form.querySelector('[type=submit]'), async () => {
+    await api('POST', '/elections', { electionName: form.electionName.value.trim(), electionDate: form.electionDate.value, candidates });
+    $('#election-dialog').close();
     await refreshAdmin();
-  }, 'Election created (PENDING)');
-});
-
-$('#candidate-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const form = new FormData(event.target);
-  await attempt(async () => {
-    await api('POST', '/elections/' + form.get('electionId') + '/candidates', {
-      candidateCode: form.get('candidateCode').trim(), name: form.get('name').trim(), party: form.get('party').trim() || null,
-    });
-    event.target.reset();
-    await refreshAdmin();
-  }, 'Candidate added');
+    go('elections');
+  }, 'Election created. Open it when you are ready.');
 });
 
 $('#voter-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const form = new FormData(event.target);
-  const ids = form.get('eligibleElectionIds').split(',').map((s) => Number(s.trim())).filter(Boolean);
-  await attempt(async () => {
-    await api('POST', '/auth/voters', { voterId: form.get('voterId').trim(), password: form.get('password'), eligibleElectionIds: ids });
-    event.target.reset();
-    await loadVoters();
+  const form = event.target;
+  const ids = [...form.querySelectorAll('[name=elections]:checked')].map((c) => Number(c.value));
+  if (!ids.length) return toast('Choose at least one election.', 'error');
+  await run(form.querySelector('[type=submit]'), async () => {
+    await api('POST', '/auth/voters', { voterId: form.voterId.value.trim(), password: form.password.value, eligibleElectionIds: ids });
+    $('#voter-dialog').close();
+    await refreshAdmin();
   }, 'Voter registered');
 });
 
+// ---------- Wiring ----------
+
+document.querySelectorAll('.api-base').forEach((el) => { el.textContent = API; });
+$('#add-candidate-row').addEventListener('click', () => $('#candidate-rows').append(candidateRow()));
+$('#voter-search').addEventListener('input', renderVoters);
+$('#logout').addEventListener('click', () => { logout(); toast('Signed out'); });
+$('#log-toggle').addEventListener('click', () => $('#log-drawer').classList.toggle('hidden'));
+$('#close-log').addEventListener('click', () => $('#log-drawer').classList.add('hidden'));
+$('#clear-log').addEventListener('click', () => { $('#log').replaceChildren(); logCount = 0; $('#log-count').textContent = 0; });
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => go(b.dataset.goto)));
+document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.open === 'election-dialog') openElectionDialog(); else openVoterDialog();
+}));
+
+$('#login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  await run(form.querySelector('button'), async () => {
+    await login(form.voterId.value.trim(), form.password.value);
+    form.reset();
+  });
+});
+
+renderDemoAccounts();
 if (state.token) {
   loadSession().catch(() => logout());
 }

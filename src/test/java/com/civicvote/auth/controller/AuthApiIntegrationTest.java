@@ -76,6 +76,23 @@ class AuthApiIntegrationTest {
     }
 
     @Test
+    void adminCreatesAnotherAdminWhoCanLogIn() throws Exception {
+        String admin = login("test-admin", "test-admin-password-123456");
+        String body = "{\"adminId\":\"second-admin\",\"password\":\"second-admin-pass\"}";
+
+        mockMvc.perform(post("/auth/admins").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+        mockMvc.perform(post("/auth/admins").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/auth/validate").header("Authorization", login("second-admin", "second-admin-pass")))
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+        mockMvc.perform(post("/auth/admins").header("Authorization", TestTokens.voterBearer("bob", 1L))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"adminId\":\"x-admin\",\"password\":\"x-admin-password\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void wrongPasswordIsUnauthorized() throws Exception {
         mockMvc.perform(loginRequest("test-admin", "wrong-password"))
                 .andExpect(status().isUnauthorized())
@@ -141,6 +158,11 @@ class AuthApiIntegrationTest {
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/auth/login")
+                        .header("Origin", "https://hackthon-mu-tan.vercel.app")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://hackthon-mu-tan.vercel.app"));
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/auth/login")
                         .header("Origin", "http://evil.example")
                         .header("Access-Control-Request-Method", "POST"))

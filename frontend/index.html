@@ -3,148 +3,166 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CivicVote</title>
+  <title>CivicVote – Digital Elections</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗳️</text></svg>">
   <link rel="stylesheet" href="styles.css">
-  <script>
-    // When this page isn't served from localhost (e.g. deployed to Vercel),
-    // point API calls at the deployed API Gateway instead of localhost:8000.
-    if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
-      window.CIVICVOTE_API = 'https://civicvote-gateway.onrender.com';
-    }
-  </script>
 </head>
 <body>
-<header>
-  <div class="brand">🗳️ CivicVote <span class="muted">Digital Election System</span></div>
-  <div id="session" class="session hidden">
-    <span id="who"></span>
-    <span id="role" class="badge"></span>
-    <button id="logout" class="secondary">Log out</button>
-  </div>
-</header>
 
-<main>
-  <!-- Login -->
-  <section id="login-view" class="landing">
-    <div class="hero">
+<!-- ============ Sign in ============ -->
+<div id="login-view" class="login">
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="logo"><span class="logo-mark">🗳️</span> CivicVote</div>
       <h1>Secure digital elections,<br>from ballot to result.</h1>
-      <p class="hero-sub">Create elections, register voters, cast tamper-evident votes and publish verified results, all on a Spring Cloud microservice platform.</p>
-      <ul class="feature-list">
-        <li><span class="feature-icon">🔐</span><div><strong>JWT + Spring Security</strong><div class="muted small">Role-based access for admins and voters</div></div></li>
-        <li><span class="feature-icon">🖐️</span><div><strong>One person, one vote</strong><div class="muted small">Enforced in code and by the database</div></div></li>
-        <li><span class="feature-icon">🧾</span><div><strong>Tamper-evident receipts</strong><div class="muted small">Every vote carries a SHA-256 hash</div></div></li>
-        <li><span class="feature-icon">📊</span><div><strong>Instant results</strong><div class="muted small">Tallied across services with audit certificates</div></div></li>
+      <p class="lead">Create elections, register voters, cast tamper-evident votes and publish
+        verified results, all on a Spring Cloud microservice platform.</p>
+      <ul class="features">
+        <li><span>🔐</span><div><b>JWT + Spring Security</b><small>Role-based access for admins and voters</small></div></li>
+        <li><span>☝️</span><div><b>One person, one vote</b><small>Enforced in code and by the database</small></div></li>
+        <li><span>🧾</span><div><b>Tamper-evident receipts</b><small>Every vote carries a SHA-256 hash</small></div></li>
+        <li><span>📊</span><div><b>Instant results</b><small>Tallied across services with audit certificates</small></div></li>
       </ul>
     </div>
-    <div class="auth-panel">
-      <div class="card narrow">
-        <h2>Welcome back</h2>
-        <p class="muted small">Sign in with your CivicVote account.</p>
-        <form id="login-form">
-          <label>User ID <input name="voterId" required autocomplete="username"></label>
-          <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-          <button type="submit">Sign in</button>
-        </form>
-        <div id="demo-accounts"></div>
-        <p class="muted small">Administrators manage elections, candidates, voters and results. Voters cast one vote per election.</p>
-      </div>
-      <p class="muted small api-footer">API Gateway: <code id="api-base-2"></code></p>
-    </div>
   </section>
 
-  <!-- Admin -->
-  <section id="admin-view" class="hidden">
-    <nav class="tabs">
-      <button data-tab="elections" class="active">Elections</button>
-      <button data-tab="voters">Voters</button>
-      <button data-tab="results">Results</button>
-    </nav>
+  <section class="login-panel">
+    <div class="login-card">
+      <h2>Welcome back</h2>
+      <p class="muted">Sign in with your CivicVote account.</p>
+      <form id="login-form">
+        <label>User ID <input name="voterId" required autocomplete="username" placeholder="e.g. demo.voter1"></label>
+        <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      </form>
 
-    <div id="tab-elections" class="tab">
-      <div class="card">
-        <h3>Elections</h3>
-        <table>
-          <thead><tr><th>ID</th><th>Name</th><th>Date</th><th>Status</th><th>Candidates</th><th>Actions</th></tr></thead>
-          <tbody id="elections-body"></tbody>
+      <div class="divider"><span>or try a demo account</span></div>
+      <div id="demo-accounts" class="demo-grid"></div>
+      <p class="muted tiny">Demo accounts are public test users. If a demo login fails, run
+        <code>scripts/seed-demo.sh</code> once on the server.</p>
+    </div>
+    <p class="muted tiny api-note">API Gateway: <code class="api-base"></code></p>
+  </section>
+</div>
+
+<!-- ============ App ============ -->
+<div id="app-view" class="hidden">
+  <header class="topbar">
+    <div class="logo small-logo"><span class="logo-mark">🗳️</span> CivicVote</div>
+    <nav id="nav" class="nav"></nav>
+    <div class="user">
+      <div id="avatar" class="avatar"></div>
+      <div class="user-meta"><b id="who"></b><span id="role" class="pill"></span></div>
+      <button id="logout" class="btn btn-ghost">Log out</button>
+    </div>
+  </header>
+
+  <main class="content">
+    <!-- Admin: dashboard -->
+    <section id="page-dashboard" class="page">
+      <div class="page-head"><div><h1>Dashboard</h1><p class="muted">Overview of your elections and voters.</p></div>
+        <button class="btn btn-primary" data-open="election-dialog">+ New election</button></div>
+      <div id="stats" class="stats"></div>
+      <div class="panel">
+        <div class="panel-head"><h3>Elections</h3><button class="btn btn-link" data-goto="elections">Manage all →</button></div>
+        <div id="dashboard-elections" class="list"></div>
+      </div>
+    </section>
+
+    <!-- Admin: elections -->
+    <section id="page-elections" class="page hidden">
+      <div class="page-head"><div><h1>Elections</h1><p class="muted">Lifecycle: PENDING → OPEN → CLOSED. Candidates can change only while pending.</p></div>
+        <button class="btn btn-primary" data-open="election-dialog">+ New election</button></div>
+      <div class="filters" id="election-filters"></div>
+      <div id="election-cards" class="cards"></div>
+    </section>
+
+    <!-- Admin: voters -->
+    <section id="page-voters" class="page hidden">
+      <div class="page-head"><div><h1>Voters</h1><p class="muted">Registered voters and the elections they may vote in.</p></div>
+        <button class="btn btn-primary" data-open="voter-dialog">+ Register voter</button></div>
+      <div class="panel">
+        <input id="voter-search" class="search" placeholder="Search voters…">
+        <table class="table">
+          <thead><tr><th>Voter</th><th>Eligible elections</th><th>Status</th><th>Registered</th><th></th></tr></thead>
+          <tbody id="voters-body"></tbody>
         </table>
       </div>
-      <div class="grid">
-        <form id="election-form" class="card">
-          <h3>New election</h3>
-          <label>Name <input name="electionName" required></label>
-          <label>Date <input name="electionDate" type="date" required></label>
-          <label>Candidates <span class="muted small">one per line: CODE, Name, Party</span>
-            <textarea name="candidates" rows="4" placeholder="CAND-A, Asha Rao, Green&#10;CAND-B, Ben Thomas, Blue"></textarea>
-          </label>
-          <button type="submit">Create election</button>
-        </form>
-        <form id="candidate-form" class="card">
-          <h3>Add candidate</h3>
-          <label>Election (PENDING only) <select name="electionId" id="candidate-election" required></select></label>
-          <label>Code <input name="candidateCode" placeholder="CAND-C" required></label>
-          <label>Name <input name="name" required></label>
-          <label>Party <input name="party"></label>
-          <button type="submit">Add candidate</button>
-        </form>
+    </section>
+
+    <!-- Results (admin and voter) -->
+    <section id="page-results" class="page hidden">
+      <div class="page-head"><div><h1>Results</h1><p class="muted">Published results with audit certificates.</p></div></div>
+      <div id="results-list"></div>
+    </section>
+
+    <!-- Voter: ballot -->
+    <section id="page-ballot" class="page hidden">
+      <div class="page-head"><div><h1 id="ballot-title">My ballot</h1><p class="muted">Choose a candidate and confirm. Each vote is final and receipted.</p></div></div>
+      <div id="ballots" class="ballots"></div>
+      <div class="panel">
+        <div class="panel-head"><h3>My vote receipts</h3></div>
+        <div id="receipts"></div>
       </div>
-    </div>
+    </section>
+  </main>
+</div>
 
-    <div id="tab-voters" class="tab hidden">
-      <div class="grid">
-        <div class="card">
-          <h3>Voters</h3>
-          <table>
-            <thead><tr><th>Voter ID</th><th>Elections</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody id="voters-body"></tbody>
-          </table>
-        </div>
-        <form id="voter-form" class="card">
-          <h3>Register voter</h3>
-          <label>Voter ID <input name="voterId" required></label>
-          <label>Password <span class="muted small">at least 12 characters</span>
-            <input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
-          <label>Eligible election IDs <input name="eligibleElectionIds" placeholder="1, 2" required></label>
-          <button type="submit">Register voter</button>
-        </form>
-      </div>
+<!-- ============ Dialogs ============ -->
+<dialog id="election-dialog" class="dialog">
+  <form id="election-form" method="dialog">
+    <h2>New election</h2>
+    <p class="muted">It starts as PENDING. Add candidates now or later, then open it for voting.</p>
+    <label>Election name <input name="electionName" required placeholder="Student Council Election"></label>
+    <label>Date <input name="electionDate" type="date" required></label>
+    <div class="label">Candidates</div>
+    <div id="candidate-rows"></div>
+    <button type="button" id="add-candidate-row" class="btn btn-ghost">+ Add candidate</button>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Create election</button>
     </div>
+  </form>
+</dialog>
 
-    <div id="tab-results" class="tab hidden">
-      <div class="card">
-        <h3>Results</h3>
-        <label class="inline">Election <select id="results-election"></select></label>
-        <div id="results-admin"></div>
-      </div>
+<dialog id="voter-dialog" class="dialog">
+  <form id="voter-form" method="dialog">
+    <h2>Register voter</h2>
+    <label>Voter ID <input name="voterId" required placeholder="student.42"></label>
+    <label>Password <span class="muted tiny">(at least 12 characters)</span>
+      <input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+    <div class="label">Eligible elections</div>
+    <div id="voter-elections" class="checks"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Register voter</button>
     </div>
-  </section>
+  </form>
+</dialog>
 
-  <!-- Voter -->
-  <section id="voter-view" class="hidden">
-    <div class="card">
-      <h3>My elections</h3>
-      <div id="ballots"></div>
-    </div>
-    <div class="card">
-      <h3>My votes</h3>
-      <table>
-        <thead><tr><th>Election</th><th>Candidate</th><th>Recorded</th><th>Integrity hash (SHA-256)</th></tr></thead>
-        <tbody id="my-votes"></tbody>
-      </table>
-    </div>
-  </section>
+<dialog id="confirm-dialog" class="dialog small">
+  <h2 id="confirm-title">Are you sure?</h2>
+  <p id="confirm-text" class="muted"></p>
+  <div class="dialog-actions">
+    <button type="button" class="btn btn-ghost" id="confirm-no">Cancel</button>
+    <button type="button" class="btn btn-primary" id="confirm-yes">Confirm</button>
+  </div>
+</dialog>
 
-  <!-- API activity -->
-  <button id="log-fab" class="log-fab">⚡ API log <span id="log-count" class="log-count hidden">0</span></button>
-  <section id="log-panel" class="card log hidden">
-    <div class="log-head">
-      <h3>API activity <span class="muted small">every call goes through the API Gateway at <code id="api-base"></code></span></h3>
-      <button id="clear-log" class="secondary small-btn">Clear</button>
-    </div>
-    <ol id="log"></ol>
-  </section>
-</main>
+<!-- ============ Developer drawer ============ -->
+<button id="log-toggle" class="log-toggle" title="Show the API calls made by this page">⚡ API log <span id="log-count">0</span></button>
+<aside id="log-drawer" class="log-drawer hidden">
+  <div class="log-head">
+    <b>API activity</b><span class="muted tiny">via <code class="api-base"></code></span>
+    <span class="spacer"></span>
+    <button id="clear-log" class="btn btn-ghost btn-sm">Clear</button>
+    <button id="close-log" class="btn btn-ghost btn-sm">✕</button>
+  </div>
+  <ol id="log"></ol>
+</aside>
 
-<div id="toast" class="toast hidden"></div>
+<div id="toasts" class="toasts"></div>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
