@@ -61,6 +61,10 @@ function logCall(method, path, status, detail) {
     h('span', {}, path),
     h('span', { class: 'detail' }, detail));
   $('#log').prepend(item);
+  const count = $('#log').children.length;
+  const badge = $('#log-count');
+  badge.textContent = count;
+  badge.classList.remove('hidden');
 }
 
 function toast(message, isError = false) {
@@ -314,6 +318,38 @@ async function castVote(event, election) {
   }, 'Vote recorded');
 }
 
+// ---------- Demo accounts ----------
+
+const DEMO_ACCOUNTS = [
+  { id: 'demo-admin', password: '4bbe8e91ff0c311b87a5c94a301fac72', label: 'Admin', role: 'ADMIN', initials: 'A', color: '#2f5bea', desc: 'Create elections, manage voters, publish results' },
+  { id: 'voter1', password: 'VoterDemo123!', label: 'Voter 1', role: 'VOTER', initials: 'V1', color: '#1a8f55', desc: 'Cast a vote' },
+  { id: 'voter2', password: 'VoterDemo123!', label: 'Voter 2', role: 'VOTER', initials: 'V2', color: '#1a8f55', desc: 'Cast a vote' },
+  { id: 'voter3', password: 'VoterDemo123!', label: 'Voter 3', role: 'VOTER', initials: 'V3', color: '#b7791f', desc: 'Cast a vote' },
+];
+
+function renderDemoAccounts() {
+  const admin = DEMO_ACCOUNTS[0];
+  const voters = DEMO_ACCOUNTS.slice(1);
+  $('#demo-accounts').replaceChildren(
+    h('div', { class: 'demo-divider' }, 'or try a demo account'),
+    h('div', { class: 'demo-grid' },
+      demoTile(admin, true),
+      h('div', { class: 'demo-grid', style: 'grid-template-columns:repeat(3,1fr)' }, ...voters.map((v) => demoTile(v, false)))),
+    h('p', { class: 'demo-note' }, 'Demo accounts run against this machine’s own services. If a demo login fails, make sure the backend is running.'));
+}
+
+function demoTile(acc, wide) {
+  return h('button', { type: 'button', class: 'demo-tile', onclick: () => demoLogin(acc) },
+    h('span', { class: 'avatar', style: 'background:' + acc.color }, acc.initials),
+    h('span', {},
+      h('span', {}, h('span', { class: 'demo-name' }, acc.label), h('span', { class: 'demo-role ' + acc.role }, '● ' + acc.role)),
+      h('div', { class: 'demo-desc' }, acc.desc)));
+}
+
+async function demoLogin(acc) {
+  await attempt(() => login(acc.id, acc.password));
+}
+
 // ---------- Wiring ----------
 
 function showTab(name) {
@@ -322,8 +358,14 @@ function showTab(name) {
 }
 
 $('#api-base').textContent = API;
-$('#clear-log').addEventListener('click', () => $('#log').replaceChildren());
+$('#api-base-2').textContent = API;
+$('#clear-log').addEventListener('click', () => {
+  $('#log').replaceChildren();
+  $('#log-count').classList.add('hidden');
+});
+$('#log-fab').addEventListener('click', () => $('#log-panel').classList.toggle('hidden'));
 $('#logout').addEventListener('click', logout);
+renderDemoAccounts();
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 $('#results-election').addEventListener('change', showAdminResults);
 

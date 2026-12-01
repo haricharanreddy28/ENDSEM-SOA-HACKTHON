@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CivicVote</title>
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // When this page isn't served from localhost (e.g. deployed to Vercel),
+    // point API calls at the deployed API Gateway instead of localhost:8000.
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
+      window.CIVICVOTE_API = 'https://civicvote-gateway.onrender.com';
+    }
+  </script>
 </head>
 <body>
 <header>
@@ -18,14 +25,31 @@
 
 <main>
   <!-- Login -->
-  <section id="login-view" class="card narrow">
-    <h2>Sign in</h2>
-    <form id="login-form">
-      <label>User ID <input name="voterId" required autocomplete="username"></label>
-      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-      <button type="submit">Sign in</button>
-    </form>
-    <p class="muted small">Administrators manage elections, candidates, voters and results. Voters cast one vote per election.</p>
+  <section id="login-view" class="landing">
+    <div class="hero">
+      <h1>Secure digital elections,<br>from ballot to result.</h1>
+      <p class="hero-sub">Create elections, register voters, cast tamper-evident votes and publish verified results, all on a Spring Cloud microservice platform.</p>
+      <ul class="feature-list">
+        <li><span class="feature-icon">🔐</span><div><strong>JWT + Spring Security</strong><div class="muted small">Role-based access for admins and voters</div></div></li>
+        <li><span class="feature-icon">🖐️</span><div><strong>One person, one vote</strong><div class="muted small">Enforced in code and by the database</div></div></li>
+        <li><span class="feature-icon">🧾</span><div><strong>Tamper-evident receipts</strong><div class="muted small">Every vote carries a SHA-256 hash</div></div></li>
+        <li><span class="feature-icon">📊</span><div><strong>Instant results</strong><div class="muted small">Tallied across services with audit certificates</div></div></li>
+      </ul>
+    </div>
+    <div class="auth-panel">
+      <div class="card narrow">
+        <h2>Welcome back</h2>
+        <p class="muted small">Sign in with your CivicVote account.</p>
+        <form id="login-form">
+          <label>User ID <input name="voterId" required autocomplete="username"></label>
+          <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+          <button type="submit">Sign in</button>
+        </form>
+        <div id="demo-accounts"></div>
+        <p class="muted small">Administrators manage elections, candidates, voters and results. Voters cast one vote per election.</p>
+      </div>
+      <p class="muted small api-footer">API Gateway: <code id="api-base-2"></code></p>
+    </div>
   </section>
 
   <!-- Admin -->
@@ -110,7 +134,8 @@
   </section>
 
   <!-- API activity -->
-  <section class="card log">
+  <button id="log-fab" class="log-fab">⚡ API log <span id="log-count" class="log-count hidden">0</span></button>
+  <section id="log-panel" class="card log hidden">
     <div class="log-head">
       <h3>API activity <span class="muted small">every call goes through the API Gateway at <code id="api-base"></code></span></h3>
       <button id="clear-log" class="secondary small-btn">Clear</button>

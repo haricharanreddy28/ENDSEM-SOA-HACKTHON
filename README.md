@@ -120,6 +120,8 @@ Votes are append-only by design: there is no PUT or DELETE, so a recorded ballot
 ## Running locally
 
 Prerequisites: Java 17+, Maven 3.8+, PostgreSQL 14 on `localhost:5432`, Redis on `localhost:6379`.
+(Skip all of this and use [Docker Compose](#running-with-docker-compose) instead if you don't
+want to install Java/Postgres/Redis locally.)
 
 1. Create the databases:
    ```bash
@@ -139,6 +141,64 @@ Prerequisites: Java 17+, Maven 3.8+, PostgreSQL 14 on `localhost:5432`, Redis on
 4. Open the web frontend at **http://localhost:3000** (started by `start-all.sh`).
 5. Stop: `scripts/stop-all.sh`
 
+## Running with Docker Compose
+
+No local Java, Maven, PostgreSQL or Redis installation needed — only Docker.
+
+```bash
+docker compose up --build -d
+```
+
+This builds one shared image for the six Spring Boot services (parameterized per
+container by `MAIN_CLASS` / `SPRING_PROFILES_ACTIVE` in `docker-compose.yml`) plus
+a Postgres container (seeded from `sql/init-databases.sql`), a Redis container, and
+an nginx container serving `frontend/`. Services start in dependency order
+(`postgres`/`redis` → `eureka` → `config` → `auth`/`election`/`voting`/`result` →
+`gateway` → `frontend`), each gated by its `/actuator/health` check.
+
+* Web frontend: **http://localhost:3000**
+* API Gateway: **http://localhost:8000**
+* Eureka dashboard: **http://localhost:8761**
+* Postgres is exposed on host port **5433** (container-internal port stays 5432,
+  so services talk to each other over the Compose network) to avoid clashing with
+  a Postgres already installed on the host.
+
+Override secrets with a `.env` file (`JWT_SECRET`, `DB_PASSWORD`,
+`AUTH_BOOTSTRAP_ADMIN_ID`, `AUTH_BOOTSTRAP_ADMIN_PASSWORD`) — otherwise the same
+development defaults from `local-dev.properties.example` are used.
+
+Stop everything: `docker compose down` (add `-v` to also delete the Postgres volume).
+
+## Deploying to the cloud (Render + Vercel)
+
+`render.yaml` is a [Render Blueprint](https://render.com/docs/blueprint-spec) that deploys the
+whole backend for free: the six services (from the same shared Dockerfile), a free Postgres
+instance (all four services share its one database — only one free Postgres database is allowed
+per Render workspace), and a free Redis (Key Value) instance.
+
+1. Push this repo to GitHub, then on [Render](https://dashboard.render.com), **New → Blueprint**,
+   point it at the repo. Render reads `render.yaml` and creates every service automatically.
+2. On [Vercel](https://vercel.com), **Add New → Project**, import the same repo, set
+   **Root Directory** to `frontend`, and name the project **`civicvote`** (the backend's CORS
+   config in `render.yaml` already expects `https://civicvote.vercel.app` — rename it in
+   `render.yaml` first if you use a different project name). Deploy with no build command.
+3. Open the Vercel URL — it talks to the Render-deployed gateway automatically
+   (`frontend/index.html` detects it isn't running on localhost and points at
+   `https://civicvote-gateway.onrender.com`).
+
+**Why the config looks different from `docker-compose.yml`:** Render's *free* web services can't
+receive traffic from each other over its private network (only paid plans support that), which
+breaks normal Eureka-resolved (`lb://`) routing between services. `render.yaml` works around this
+by routing the gateway and the Voting/Result services' peer calls over each service's public
+`https://*.onrender.com` URL instead (see `config-repo/api-gateway-render.properties` and
+`config-repo/application-render.properties`, active only via the extra `render` Spring profile).
+Eureka registration itself is unaffected (it's just an outbound call to Eureka's public URL), so
+the Eureka dashboard at `https://civicvote-eureka.onrender.com` still shows all services registered.
+
+Free-tier caveat: Render's free web services spin down after 15 minutes of inactivity and take
+30-50s to restart on the next request — open each `/actuator/health` URL a minute before a demo
+to warm everything up.
+
 ## Web frontend
 
 `frontend/` is a plain HTML/CSS/JavaScript single-page app (no build step) that talks only to the
@@ -148,9 +208,13 @@ API Gateway, so every request goes through CORS, the gateway's JWT check and Spr
   register, disable and delete voters, tally and view results.
 * **Voter:** see their eligible elections, cast one vote per open election, see their votes with the
   SHA-256 integrity hash, and view published results.
-* **API activity panel:** shows each call's method, path and HTTP status, useful during a demo.
+* **API activity panel:** a collapsible "⚡ API log" panel showing each call's method, path and
+  HTTP status, useful during a demo.
+* **Demo quick-login:** one-click tiles for an admin and three voter accounts on the sign-in
+  screen, so a reviewer can explore every role without typing credentials.
 
-To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000.
+To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000
+(or `docker compose up frontend` — see above).
 
 ## Testing and demonstration
 
