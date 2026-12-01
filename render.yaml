@@ -1,0 +1,235 @@
+databases:
+  - name: civicvote-postgres
+    plan: free
+    databaseName: civicvote
+    user: civicvote
+
+services:
+  - type: keyvalue
+    name: civicvote-redis
+    plan: free
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: everywhere
+
+  - type: web
+    name: civicvote-eureka
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MAIN_CLASS
+        value: com.civicvote.eureka.EurekaServerApplication
+      - key: SPRING_PROFILES_ACTIVE
+        value: eureka
+
+  - type: web
+    name: civicvote-config
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MAIN_CLASS
+        value: com.civicvote.config.ConfigServerApplication
+      - key: SPRING_PROFILES_ACTIVE
+        value: config
+
+  - type: web
+    name: civicvote-auth
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MAIN_CLASS
+        value: com.civicvote.auth.AuthServiceApplication
+      - key: SPRING_PROFILES_ACTIVE
+        value: auth,render
+      - key: EUREKA_URL
+        value: https://civicvote-eureka.onrender.com/eureka/
+      - key: CONFIG_SERVER_URL
+        value: https://civicvote-config.onrender.com
+      - key: JWT_SECRET
+        sync: false
+      - key: AUTH_BOOTSTRAP_ADMIN_ID
+        value: demo-admin
+      - key: AUTH_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: DB_HOST
+        fromDatabase:
+          name: civicvote-postgres
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: civicvote-postgres
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: civicvote-postgres
+          property: password
+
+  - type: web
+    name: civicvote-election
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MAIN_CLASS
+        value: com.civicvote.election.ElectionServiceApplication
+      - key: SPRING_PROFILES_ACTIVE
+        value: election,render
+      - key: EUREKA_URL
+        value: https://civicvote-eureka.onrender.com/eureka/
+      - key: CONFIG_SERVER_URL
+        value: https://civicvote-config.onrender.com
+      - key: JWT_SECRET
+        sync: false
+      - key: DB_HOST
+        fromDatabase:
+          name: civicvote-postgres
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: civicvote-postgres
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: civicvote-postgres
+          property: password
+
+  - type: web
+    name: civicvote-voting
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MAIN_CLASS
+        value: com.civicvote.voting.VotingServiceApplication
+      - key: SPRING_PROFILES_ACTIVE
+        value: voting,render
+      - key: EUREKA_URL
+        value: https://civicvote-eureka.onrender.com/eureka/
+      - key: CONFIG_SERVER_URL
+        value: https://civicvote-config.onrender.com
+      - key: JWT_SECRET
+        sync: false
+      - key: ELECTION_PUBLIC_URL
+        value: https://civicvote-election.onrender.com
+      - key: DB_HOST
+        fromDatabase:
+          name: civicvote-postgres
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: civicvote-postgres
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: civicvote-postgres
+          property: password
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: civicvote-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: civicvote-redis
+          property: port
+
+  - type: web
+    name: civicvote-result
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MAIN_CLASS
+        value: com.civicvote.result.ResultServiceApplication
+      - key: SPRING_PROFILES_ACTIVE
+        value: result,render
+      - key: EUREKA_URL
+        value: https://civicvote-eureka.onrender.com/eureka/
+      - key: CONFIG_SERVER_URL
+        value: https://civicvote-config.onrender.com
+      - key: JWT_SECRET
+        sync: false
+      - key: ELECTION_PUBLIC_URL
+        value: https://civicvote-election.onrender.com
+      - key: VOTING_PUBLIC_URL
+        value: https://civicvote-voting.onrender.com
+      - key: DB_HOST
+        fromDatabase:
+          name: civicvote-postgres
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: civicvote-postgres
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: civicvote-postgres
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: civicvote-postgres
+          property: password
+
+  - type: web
+    name: civicvote-gateway
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: MAIN_CLASS
+        value: com.civicvote.gateway.ApiGatewayApplication
+      - key: SPRING_PROFILES_ACTIVE
+        value: gateway,render
+      - key: EUREKA_URL
+        value: https://civicvote-eureka.onrender.com/eureka/
+      - key: CONFIG_SERVER_URL
+        value: https://civicvote-config.onrender.com
+      - key: JWT_SECRET
+        sync: false
+      - key: AUTH_PUBLIC_URL
+        value: https://civicvote-auth.onrender.com
+      - key: ELECTION_PUBLIC_URL
+        value: https://civicvote-election.onrender.com
+      - key: VOTING_PUBLIC_URL
+        value: https://civicvote-voting.onrender.com
+      - key: RESULT_PUBLIC_URL
+        value: https://civicvote-result.onrender.com

@@ -121,6 +121,8 @@ Votes are append-only by design: there is no PUT or DELETE, so a recorded ballot
 ## Running locally
 
 Prerequisites: Java 17+, Maven 3.8+, PostgreSQL 14 on `localhost:5432`, Redis on `localhost:6379`.
+(Skip all of this and use [Docker Compose](#running-with-docker-compose) instead if you don't
+want to install Java/Postgres/Redis locally.)
 
 1. Create the databases:
    ```bash
@@ -139,6 +141,61 @@ Prerequisites: Java 17+, Maven 3.8+, PostgreSQL 14 on `localhost:5432`, Redis on
    Or in Spring Tools / Eclipse: import the project, then **Run → "0 - Start All CivicVote Services"**.
 4. Open the web frontend at **http://localhost:3000** (started by `start-all.sh`).
 5. Stop: `scripts/stop-all.sh`
+
+## Running with Docker Compose
+
+No local Java, Maven, PostgreSQL or Redis installation needed — only Docker.
+
+```bash
+docker compose up --build -d
+```
+
+This builds one shared image for the six Spring Boot services (parameterized per
+container by `MAIN_CLASS` / `SPRING_PROFILES_ACTIVE` in `docker-compose.yml`) plus
+a Postgres container (seeded from `sql/init-databases.sql`), a Redis container, and
+an nginx container serving `frontend/`. Services start in dependency order
+(`postgres`/`redis` → `eureka` → `config` → `auth`/`election`/`voting`/`result` →
+`gateway` → `frontend`), each gated by its `/actuator/health` check.
+
+* Web frontend: **http://localhost:3000**
+* API Gateway: **http://localhost:8000**
+* Eureka dashboard: **http://localhost:8761**
+* Postgres is exposed on host port **5433** (container-internal port stays 5432,
+  so services talk to each other over the Compose network) to avoid clashing with
+  a Postgres already installed on the host.
+
+Override secrets with a `.env` file (`JWT_SECRET`, `DB_PASSWORD`,
+`AUTH_BOOTSTRAP_ADMIN_ID`, `AUTH_BOOTSTRAP_ADMIN_PASSWORD`) — otherwise the same
+development defaults from `local-dev.properties.example` are used.
+
+Stop everything: `docker compose down` (add `-v` to also delete the Postgres volume).
+
+## Deploying to the cloud (Render + Vercel)
+
+`render.yaml` is a [Render Blueprint](https://render.com/docs/blueprint-spec) that deploys the
+whole backend for free: the six services (from the same shared Dockerfile), a free Postgres
+instance (all four services share its one database — only one free Postgres database is allowed
+per Render workspace), and a free Redis (Key Value) instance.
+
+1. Push this repo to GitHub, then on [Render](https://dashboard.render.com), **New → Blueprint**,
+   point it at the repo. Render reads `render.yaml` and creates every service automatically.
+2. Open the already-hosted frontend at https://hackthon-mu-tan.vercel.app and add
+   `?api=https://civicvote-gateway.onrender.com` to the URL once (see "Hosted frontend (Vercel)"
+   above) — no separate Vercel deployment needed, `render.yaml`'s CORS config already allows
+   that origin.
+
+**Why the config looks different from `docker-compose.yml`:** Render's *free* web services can't
+receive traffic from each other over its private network (only paid plans support that), which
+breaks normal Eureka-resolved (`lb://`) routing between services. `render.yaml` works around this
+by routing the gateway and the Voting/Result services' peer calls over each service's public
+`https://*.onrender.com` URL instead (see `config-repo/api-gateway-render.properties` and
+`config-repo/application-render.properties`, active only via the extra `render` Spring profile).
+Eureka registration itself is unaffected (it's just an outbound call to Eureka's public URL), so
+the Eureka dashboard at `https://civicvote-eureka.onrender.com` still shows all services registered.
+
+Free-tier caveat: Render's free web services spin down after 15 minutes of inactivity and take
+30-50s to restart on the next request — open each `/actuator/health` URL a minute before a demo
+to warm everything up.
 
 ## Web frontend
 
@@ -166,16 +223,18 @@ The sign-in page has one-click buttons for them:
 These passwords are intentionally public and separate from the real administrator in
 `local-dev.properties`. Remove them for any real use (`DELETE /auth/voters/{id}`).
 
-To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000.
+To serve it on its own: `python3 -m http.server 3000 --directory frontend` and open http://localhost:3000
+(or `docker compose up frontend` — see above).
 
 ### Hosted frontend (Vercel)
 
 The frontend is also deployed as static files at https://hackthon-mu-tan.vercel.app (`vercel.json`
-redirects `/` to `/frontend/index.html`). Only the frontend is hosted there: the backend services
-still run on the presenting machine, so open the hosted page **on the computer running the backend**.
-The browser may ask to allow access to the local network the first time; choose **Allow**.
-To point the page at a gateway somewhere else, add `?api=https://your-gateway` to the URL once
-(it is remembered in the browser). The Vercel origin is allowed by the CORS configuration.
+redirects `/` to `/frontend/index.html`). By default it points at `http://localhost:8000`, so the
+backend services still need to be running on **the computer opening the page** (the browser may ask
+to allow access to the local network the first time; choose **Allow**) — unless you've deployed the
+backend to Render (see above), in which case add `?api=https://civicvote-gateway.onrender.com` to
+the hosted URL once; it's remembered in the browser from then on, and the Vercel origin is already
+allowed by `render.yaml`'s CORS configuration. Either way the frontend is the same code.
 
 ## Testing and demonstration
 

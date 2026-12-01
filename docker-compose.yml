@@ -1,0 +1,197 @@
+name: civicvote
+
+x-service-defaults: &service-defaults
+  build: .
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &service-env
+    JWT_SECRET: ${JWT_SECRET:-513351a5939b89e1e0ab41711da2b3c55c70a94d86f4b580b7d504b104319be6}
+    DB_USERNAME: ${DB_USERNAME:-postgres}
+    DB_PASSWORD: ${DB_PASSWORD:-admin123}
+    AUTH_BOOTSTRAP_ADMIN_ID: ${AUTH_BOOTSTRAP_ADMIN_ID:-demo-admin}
+    AUTH_BOOTSTRAP_ADMIN_PASSWORD: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:-4bbe8e91ff0c311b87a5c94a301fac72}
+    EUREKA_URL: http://eureka:8761/eureka/
+    CONFIG_SERVER_URL: http://config:8888
+    AUTH_DB_URL: jdbc:postgresql://postgres:5432/civicvote_auth
+    ELECTION_DB_URL: jdbc:postgresql://postgres:5432/civicvote_election
+    VOTING_DB_URL: jdbc:postgresql://postgres:5432/civicvote_voting
+    RESULT_DB_URL: jdbc:postgresql://postgres:5432/civicvote_result
+    REDIS_HOST: redis
+    CORS_ALLOWED_ORIGINS: http://localhost:3000
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-admin123}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  eureka:
+    <<: *service-defaults
+    environment:
+      <<: *service-env
+      MAIN_CLASS: com.civicvote.eureka.EurekaServerApplication
+      SPRING_PROFILES_ACTIVE: eureka
+      EUREKA_INSTANCE_IP: eureka
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8761/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  config:
+    <<: *service-defaults
+    depends_on:
+      eureka:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      MAIN_CLASS: com.civicvote.config.ConfigServerApplication
+      SPRING_PROFILES_ACTIVE: config
+      EUREKA_INSTANCE_IP: config
+    ports:
+      - "8888:8888"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  auth:
+    <<: *service-defaults
+    depends_on:
+      config:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      MAIN_CLASS: com.civicvote.auth.AuthServiceApplication
+      SPRING_PROFILES_ACTIVE: auth
+      EUREKA_INSTANCE_IP: auth
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  election:
+    <<: *service-defaults
+    depends_on:
+      config:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      MAIN_CLASS: com.civicvote.election.ElectionServiceApplication
+      SPRING_PROFILES_ACTIVE: election
+      EUREKA_INSTANCE_IP: election
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  voting:
+    <<: *service-defaults
+    depends_on:
+      config:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      MAIN_CLASS: com.civicvote.voting.VotingServiceApplication
+      SPRING_PROFILES_ACTIVE: voting
+      EUREKA_INSTANCE_IP: voting
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  result:
+    <<: *service-defaults
+    depends_on:
+      config:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      MAIN_CLASS: com.civicvote.result.ResultServiceApplication
+      SPRING_PROFILES_ACTIVE: result
+      EUREKA_INSTANCE_IP: result
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  gateway:
+    <<: *service-defaults
+    depends_on:
+      auth:
+        condition: service_healthy
+      election:
+        condition: service_healthy
+      voting:
+        condition: service_healthy
+      result:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      MAIN_CLASS: com.civicvote.gateway.ApiGatewayApplication
+      SPRING_PROFILES_ACTIVE: gateway
+      EUREKA_INSTANCE_IP: gateway
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:

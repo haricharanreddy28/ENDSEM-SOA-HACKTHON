@@ -5,7 +5,7 @@
     </listAttribute>
     <booleanAttribute key="org.eclipse.debug.core.capture_output" value="true"/>
     <booleanAttribute key="org.eclipse.debug.ui.ATTR_LAUNCH_IN_BACKGROUND" value="true"/>
-    <stringAttribute key="org.eclipse.ui.externaltools.ATTR_LOCATION" value="/usr/bin/python3"/>
+    <stringAttribute key="org.eclipse.ui.externaltools.ATTR_LOCATION" value="C:\Users\chhar\AppData\Local\Python\bin\python3.exe"/>
     <stringAttribute key="org.eclipse.ui.externaltools.ATTR_TOOL_ARGUMENTS" value="-u -m http.server 3000 --bind 127.0.0.1 --directory frontend"/>
     <stringAttribute key="org.eclipse.ui.externaltools.ATTR_WORKING_DIRECTORY" value="${project_loc:civicvote-election}"/>
 </launchConfiguration>
